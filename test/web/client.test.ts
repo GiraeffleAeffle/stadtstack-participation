@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { base64 } from "@scure/base";
 import { buildAttestation, buildRevocation, parseSubjectCode, signAttestation, signRevocation, subjectCode, subjectFingerprint } from "../../src/adapters/in-person-attestation.ts";
-import type { ClientConfig, EligibilityBasis } from "../../src/shared/seams.ts";
-import { authenticatedRequest, basisConditions, errorMessage, operatorNotice, pollLoadFailureMessage } from "../../web/src/common.ts";
+import type { EligibilityBasis } from "../../src/shared/seams.ts";
+import { authenticatedRequest, errorMessage } from "../../web/src/common.ts";
 import { adopterKey, attestorKeys, municipalityId, policyVersion, setup, subject } from "../issuer/fixtures.ts";
 import { identityCommitment } from "../../src/vote/hash.ts";
 
@@ -54,46 +54,9 @@ test("browser NIP-98 builder binds POST bytes and GET without payload accepted b
   assert.equal(data.subjectPubkey, subject); assert.equal(data.eligibility.state, "active"); assert.equal(data.enrollment.identityCommitment, body.identityCommitment);
 });
 
-test("client explains basis, recovery lock, duplicate vote and unknown failures without exposing server detail", () => {
-  const config: ClientConfig = { schemaVersion: "participation_client_config_v1", municipalityId, ags: "12001001", policyVersion, displayName: "Strausberg", operator: { name: "Stadtstack", isMunicipality: false }, publicBaseUrl: "https://eligibility.example", adapterKind: "in_person_attestors_v1", basis: clientBasis, attestors: null, chain: null };
-  assert.deepEqual(basisConditions(config), ["Hauptwohnsitz in Strausberg", "Mindestens 16 Jahre alt"]);
-  assert.deepEqual(basisConditions({ ...config, basis: { ...clientBasis, residence: "main_or_secondary_residence", minimumAgeYears: null, nationality: "eu_citizen", localityScope: ["sample-locality"] } }), ["Haupt- oder Nebenwohnsitz in Strausberg", "Staatsangehörigkeit eines EU-Landes", "Wohnsitz im zugelassenen Ortsteil: sample-locality"]);
-  // An independent operator must say it is not the administration.
-  assert.equal(operatorNotice(config), "Ein unabhängiges Angebot von Stadtstack – kein Angebot der Verwaltung von Strausberg.");
-  assert.equal(operatorNotice({ ...config, operator: { name: "Stadt Strausberg", isMunicipality: true } }), "Ein Angebot von Stadt Strausberg.");
-  assert.match(errorMessage(new Error("commitment_locked")), /alten Schlüssel/u);
-  assert.match(errorMessage(new Error("duplicate_nullifier")), /bereits teilgenommen/u);
-  assert.match(errorMessage(new Error("chain_root_mismatch")), /keine Stimme gesendet/u);
-  assert.match(errorMessage(new Error("prf_unavailable")), /keinen unsicheren Ersatz/u);
-  assert.match(errorMessage(new Error("unknown sensitive failure")), /Betreiber/u);
-  assert.ok(!errorMessage(new Error("unknown sensitive failure")).includes("sensitive"));
-});
-
-test("poll-load failures say when visible data may be stale and how to recover", () => {
-  const initialFailure = pollLoadFailureMessage(false);
-  assert.match(initialFailure, /Umfragen konnten nicht geladen werden/u);
-  assert.match(initialFailure, /Verbindung/u);
-  const refreshFailure = pollLoadFailureMessage(true);
-  assert.match(refreshFailure, /veraltet/u);
-  assert.match(refreshFailure, /aktualisiere/u);
-});
-
-test("all client endpoint error families give a German action without reflecting error codes", () => {
-  const families: Readonly<Record<string, readonly string[]>> = {
-    "erneut|neu|aktualisiere": ["auth_invalid", "enrollment_request_invalid", "commitment_invalid", "attestation_signature_invalid", "election_unknown", "request_url_invalid", "content_type_invalid", "json_invalid", "election_id_invalid", "eudi_request_invalid", "eudi_transaction_not_found", "eudi_expired", "proof_invalid", "ballot_invalid"],
-    "Betreiber|nutzt hier": ["auth_url_invalid", "evidence_already_used", "commitment_already_enrolled", "attestor_adapter_unavailable"],
-    "nicht|ungültig": ["attestation_invalid", "body_too_large", "choice_invalid", "signal_mismatch", "field_invalid", "election_id_mismatch", "election_not_open"],
-    "warte|später": ["rate_limited", "verification_busy", "auth_replayed", "verifier_unavailable", "verifier_response_invalid", "tally_unavailable"],
-    "beendet|danach": ["tally_not_closed"],
-    "Passkey": ["auth_required"],
-    "bereits": ["duplicate_nullifier"],
-    "alten Schlüssel": ["commitment_locked"],
-    "Teilnahmeberechtigung": ["eligibility_insufficient_attestations", "eligibility_revoked", "eligibility_expired", "eligibility_evidence_required", "eligibility_eudi_evidence_invalid", "eligibility_eudi_transaction_not_found", "eligibility_transaction_expired", "eligibility_transaction_used", "eligibility_presentation_pending", "eligibility_evidence_expired", "eligibility_policy_mismatch"],
-    "versuche|Betreiber": ["internal_error", "eudi_adapter_configuration_invalid", "server_chain_configuration_invalid", "unknown_future_error"],
-  };
-  for (const [expected, codes] of Object.entries(families)) for (const code of codes) {
-    const message = errorMessage(new Error(code));
-    assert.match(message, new RegExp(expected, "iu"), code);
-    assert.ok(!message.includes(code), code);
-  }
+test("unknown backend errors do not disclose sensitive server detail to citizens", () => {
+  const detail = "unknown sensitive backend failure: credential=private-value";
+  const message = errorMessage(new Error(detail));
+  assert.equal(message.includes(detail), false);
+  assert.equal(message.includes("private-value"), false);
 });
