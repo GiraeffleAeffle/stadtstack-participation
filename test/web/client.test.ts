@@ -3,7 +3,7 @@ import test from "node:test";
 import { base64 } from "@scure/base";
 import { buildAttestation, buildRevocation, parseSubjectCode, signAttestation, signRevocation, subjectCode, subjectFingerprint } from "../../src/adapters/in-person-attestation.ts";
 import type { ClientConfig, EligibilityBasis } from "../../src/shared/seams.ts";
-import { authenticatedRequest, basisConditions, errorMessage, operatorNotice } from "../../web/src/common.ts";
+import { authenticatedRequest, basisConditions, errorMessage, operatorNotice, pollLoadFailureMessage } from "../../web/src/common.ts";
 import { adopterKey, attestorKeys, municipalityId, policyVersion, setup, subject } from "../issuer/fixtures.ts";
 import { identityCommitment } from "../../src/vote/hash.ts";
 
@@ -67,6 +67,15 @@ test("client explains basis, recovery lock, duplicate vote and unknown failures 
   assert.match(errorMessage(new Error("prf_unavailable")), /keinen unsicheren Ersatz/u);
   assert.match(errorMessage(new Error("unknown sensitive failure")), /Betreiber/u);
   assert.ok(!errorMessage(new Error("unknown sensitive failure")).includes("sensitive"));
+});
+
+test("poll-load failures say when visible data may be stale and how to recover", () => {
+  const initialFailure = pollLoadFailureMessage(false);
+  assert.match(initialFailure, /Umfragen konnten nicht geladen werden/u);
+  assert.match(initialFailure, /Verbindung/u);
+  const refreshFailure = pollLoadFailureMessage(true);
+  assert.match(refreshFailure, /veraltet/u);
+  assert.match(refreshFailure, /aktualisiere/u);
 });
 
 test("all client endpoint error families give a German action without reflecting error codes", () => {

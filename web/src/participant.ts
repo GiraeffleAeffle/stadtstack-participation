@@ -10,7 +10,7 @@ import type { ElectionAnchor } from "../../src/vote/anchor.ts";
 import type { Ballot } from "../../src/vote/ballot.ts";
 import type { Tally } from "../../src/vote/tally.ts";
 import { subjectCode, subjectFingerprint } from "../../src/adapters/in-person-attestation.ts";
-import { api, authenticatedRequest, createPasskey, element, errorMessage, renderQr, runAction, showConfig, storedCredential } from "./common.ts";
+import { api, authenticatedRequest, createPasskey, element, errorMessage, pollLoadFailureMessage, renderQr, runAction, showConfig, storedCredential } from "./common.ts";
 import type { ClientConfig } from "../../src/shared/seams.ts";
 
 type Eligibility = { subjectPubkey: string; eligibility: { state: "active"; effectiveAt: number; validUntil: number | null } | { state: "inactive"; reason: string }; enrollment: { identityCommitment: Hex; enrolledAt: number } | null };
@@ -130,9 +130,19 @@ async function vote(mirror: ElectionMirror, choice: number, progress: HTMLElemen
   progress.textContent = "Deine Antwort wurde angenommen. Danke fürs Mitmachen!";
 }
 async function loadPolls(): Promise<void> {
-  const { elections } = await api<{ elections: ElectionMirror[] }>("/v1/elections");
-  const target = element("polls"); target.replaceChildren();
-  if (!elections.length) { target.textContent = "Zurzeit gibt es keine Umfragen."; return; }
+  const target = element("polls");
+  const updateStatus = element("polls-status");
+  const hadVisiblePolls = target.childNodes.length > 0;
+  let elections: ElectionMirror[];
+  try {
+    ({ elections } = await api<{ elections: ElectionMirror[] }>("/v1/elections"));
+  } catch {
+    updateStatus.textContent = pollLoadFailureMessage(hadVisiblePolls);
+    return;
+  }
+  updateStatus.textContent = "";
+  target.replaceChildren();
+  if (!elections.length) { target.textContent = "Zurzeit gibt es keine Abstimmungen."; return; }
   for (const mirror of elections) {
     const article = document.createElement("article");
     const title = document.createElement("h3"); title.textContent = mirror.metadata.title;
@@ -157,20 +167,26 @@ async function loadPolls(): Promise<void> {
       article.append(progress);
       continue;
     }
+    const privacy = document.createElement("p");
+    privacy.className = "note vote-privacy";
+    privacy.textContent = "Deine Antwort wird später ohne Namen in der öffentlichen Auszählung sichtbar. Der Dienst empfängt sie im Klartext; bei wenigen Stimmen können Rückschlüsse auf deine Antwort möglich sein.";
+    article.append(privacy);
     const form = document.createElement("form"); const fieldset = document.createElement("fieldset"); const legend = document.createElement("legend"); legend.textContent = "Deine Antwort"; fieldset.append(legend);
     for (const choice of mirror.metadata.choices) {
       const label = document.createElement("label"); const radio = document.createElement("input"); radio.type = "radio"; radio.name = "choice"; radio.value = String(choice.index); radio.required = true; radio.id = `choice-${mirror.electionId}-${choice.index}`; label.append(radio, document.createTextNode(choice.label)); fieldset.append(label);
     }
-    const button = document.createElement("button"); button.type = "submit"; button.id = `vote-${mirror.electionId}`; button.textContent = "Antwort sicher absenden"; form.append(fieldset, button, progress); article.append(form);
+    const button = document.createElement("button"); button.type = "submit"; button.id = `vote-${mirror.electionId}`; button.textContent = "Beratende Stimme abgeben"; form.append(fieldset, button, progress); article.append(form);
     form.addEventListener("submit", (event) => { event.preventDefault(); const selected = new FormData(form).get("choice"); if (typeof selected !== "string") return; void runAction(button, progress, () => vote(mirror, Number(selected), progress)); });
   }
 }
 for (const [id, create] of [["create-passkey", true], ["use-passkey", false]] as const) {
   const button = element<HTMLButtonElement>(id); button.addEventListener("click", () => { void runAction(button, status, () => login(create)); });
 }
-for (const [id, action] of [["refresh-eligibility", refreshEligibility], ["enroll", enroll], ["refresh-polls", loadPolls], ["start-eudi", startEudi]] as const) {
+for (const [id, action] of [["refresh-eligibility", refreshEligibility], ["enroll", enroll], ["start-eudi", startEudi]] as const) {
   const button = element<HTMLButtonElement>(id); button.addEventListener("click", () => { void runAction(button, status, action); });
 }
+const refreshPolls = element<HTMLButtonElement>("refresh-polls");
+refreshPolls.addEventListener("click", () => { void runAction(refreshPolls, element("polls-status"), loadPolls); });
 element("copy-subject").addEventListener("click", () => { void navigator.clipboard.writeText(element<HTMLTextAreaElement>("subject-code").value).then(() => { status.textContent = "Code kopiert."; }).catch(() => { status.textContent = "Bitte markiere und kopiere den Code von Hand."; }); });
 element("logout").addEventListener("click", () => { keys?.nostrSecretKey.fill(0); keys = undefined; transactionId = undefined; settled = false; session++; if (walletTimer) window.clearTimeout(walletTimer); element("eligibility").hidden = true; element("logout").hidden = true; status.textContent = "Du bist abgemeldet."; });
 window.setInterval(() => { if (!settled && document.visibilityState === "visible" && config?.adapterKind === "in_person_attestors_v1") void refreshEligibility().catch((error: unknown) => { status.textContent = errorMessage(error); }); }, 10000);

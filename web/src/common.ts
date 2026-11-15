@@ -114,3 +114,9 @@ export function errorMessage(error: unknown): string {
   if (code.startsWith("eligibility_")) return "Deine Teilnahmeberechtigung ist noch nicht aktiv, abgelaufen oder widerrufen. Bitte lasse sie erneut bestätigen.";
   return ERROR_MESSAGES[code] ?? "Das hat nicht geklappt. Bitte versuche es erneut. Wenn das Problem bleibt, wende dich an den Betreiber dieses Angebots.";
 }
+
+export function pollLoadFailureMessage(hasVisiblePolls: boolean): string {
+  return hasVisiblePolls
+    ? "Die Umfragen konnten nicht aktualisiert werden. Die angezeigten Angaben können veraltet sein. Prüfe deine Verbindung und aktualisiere erneut."
+    : "Umfragen konnten nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.";
+}
