@@ -180,6 +180,12 @@ match what the server returned, and unless `scope` equals the scope derived
 from `electionId`. Ballots are sent with `credentials: "omit"`,
 `cache: "no-store"` and `redirect: "error"`.
 
+Participant clients label each poll as advisory and non-binding and state that
+its result does not replace a legally valid municipal decision. They distinguish
+anonymity of the voter-to-choice link from encryption: the service sees choices
+in plaintext and the public tally exposes anonymous choices. Small electorates,
+timing, and infrastructure observations can still permit inferences.
+
 ### Ballot intake (normative order)
 
 1. Body at most 32 KiB, JSON, exact shape
