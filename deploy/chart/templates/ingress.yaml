@@ -7,6 +7,11 @@ metadata:
     cert-manager.io/cluster-issuer: {{ .Values.ingress.clusterIssuer | quote }}
     haproxy-ingress.github.io/ssl-redirect: "true"
     haproxy-ingress.github.io/timeout-server: "120s"
+    # STAD-223 phase B (11.12.): per-client limits, small JSON bodies, one-year HSTS.
+    haproxy-ingress.github.io/limit-rps: "100"
+    haproxy-ingress.github.io/limit-connections: "60"
+    haproxy-ingress.github.io/proxy-body-size: 1m
+    haproxy-ingress.github.io/hsts-max-age: "31536000"
     # Explicitly overwrite the untrusted client header, not an appended XFF list.
     haproxy-ingress.github.io/config-backend: |
       http-request set-header X-Real-IP %[src]
