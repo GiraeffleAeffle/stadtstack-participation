@@ -12,6 +12,9 @@ metadata:
     haproxy-ingress.github.io/limit-connections: "60"
     haproxy-ingress.github.io/proxy-body-size: 1m
     haproxy-ingress.github.io/hsts-max-age: "31536000"
+    # STAD-223 step 4 (11.12.): Coraza + CRS WAF in detection mode (logs only, never blocks).
+    haproxy-ingress.github.io/waf: modsecurity
+    haproxy-ingress.github.io/waf-mode: detect
     # Explicitly overwrite the untrusted client header, not an appended XFF list.
     haproxy-ingress.github.io/config-backend: |
       http-request set-header X-Real-IP %[src]
